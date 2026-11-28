@@ -1,0 +1,35 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    env_file: .env
+    ports: ["${POSTGRES_PORT:-5432}:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    ports: ["${REDIS_PORT:-6379}:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+  migrate:
+    image: postgres:16-alpine
+    env_file: .env
+    depends_on:
+      postgres: { condition: service_healthy }
+    volumes: ["./db/migrations:/migrations:ro"]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        export PGPASSWORD=$$POSTGRES_PASSWORD
+        for f in /migrations/*.sql; do
+          echo "applying $$f"
+          psql -v ON_ERROR_STOP=1 -h postgres -U $$POSTGRES_USER -d $$POSTGRES_DB -f "$$f"
+        done
+  # Added later: api (Express), intelligence (FastAPI), worker (BullMQ), web (Next.js)
+volumes:
+  pgdata:
